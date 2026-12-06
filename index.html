@@ -1,0 +1,597 @@
+<!-- Група: КН-42 | Виконав: Зікій М.В. | Однофайловий веб-застосунок клієнтського розпізнавання об'єктів на базі TensorFlow.js та моделі Coco-SSD -->
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Практична робота №6 — TensorFlow.js + Coco-SSD (Зікій М.В., КН-42)</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.20.0/dist/tf-backend-wasm.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-alt: #0b1220;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 20px;
+    }
+    .container { max-width: 1280px; margin: 0 auto; }
+    header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 24px;
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 { font-size: 1.3rem; font-weight: 700; color: var(--accent); }
+    header p { font-size: 0.9rem; color: var(--muted); }
+    .badge {
+      background: rgba(56, 189, 248, 0.15);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .grid { display: grid; grid-template-columns: 340px 1fr; gap: 20px; }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .panel h2 {
+      font-size: 1.05rem;
+      margin-bottom: 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      color: #e2e8f0;
+    }
+    .control-group { margin-bottom: 14px; }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+    select, input[type="file"], input[type="range"] {
+      width: 100%;
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.9rem;
+    }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    button {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: var(--accent-hover); color: #fff; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.secondary { background: #334155; color: var(--text); }
+    button.danger { background: var(--danger); color: #fff; }
+    .status-box {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border-left: 4px solid var(--warning);
+      font-size: 0.85rem;
+    }
+    .status-box.ready { border-left-color: var(--success); }
+    .status-box.error { border-left-color: var(--danger); }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .metric-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .metric-card .title { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; }
+    .metric-card .value { font-size: 1.25rem; font-weight: 700; color: var(--accent); margin-top: 4px; }
+    .stage-wrapper {
+      background: var(--surface-alt);
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      min-height: 360px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      overflow: hidden;
+      margin-bottom: 18px;
+    }
+    .media-container { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
+    .media-container img, .media-container video {
+      max-width: 100%;
+      max-height: 540px;
+      border-radius: 6px;
+      display: none;
+    }
+    .media-container canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .placeholder { color: var(--muted); text-align: center; font-size: 0.95rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { background: var(--surface-alt); color: var(--muted); font-weight: 600; }
+    .score-bar {
+      display: inline-block;
+      width: 70px;
+      height: 8px;
+      background: #334155;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+    .score-fill { height: 100%; background: var(--success); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Розпізнавання об'єктів у браузері (TensorFlow.js + Coco-SSD)</h1>
+        <p>Практична робота №6 | ДУІКТ, спец. 122 «Комп'ютерні науки» | Варіант 11</p>
+      </div>
+      <div class="badge">Виконав: Зікій М.В. | Група: КН-42</div>
+    </header>
+
+    <div class="grid">
+      <aside class="panel">
+        <h2>Параметри моделі та джерела</h2>
+        <div class="control-group">
+          <label for="backendSelect">Обчислювальний бекенд TensorFlow.js:</label>
+          <select id="backendSelect">
+            <option value="webgl" selected>WebGL (GPU прискорення)</option>
+            <option value="wasm">WebAssembly (WASM SIMD)</option>
+            <option value="cpu">CPU (Чистий JavaScript)</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label for="baseModelSelect">Базова архітектура Coco-SSD:</label>
+          <select id="baseModelSelect">
+            <option value="lite_mobilenet_v2" selected>lite_mobilenet_v2 (швидка, варіант 11)</option>
+            <option value="mobilenet_v2">mobilenet_v2 (підвищена точність)</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label for="scoreSlider">Поріг впевненості (Score): <span id="scoreVal">50%</span></label>
+          <input type="range" id="scoreSlider" min="10" max="95" step="5" value="50" />
+        </div>
+        <div class="control-group">
+          <label for="sampleSizeSelect">Масштаб вхідного семплу:</label>
+          <select id="sampleSizeSelect">
+            <option value="0" selected>Оригінальна роздільна здатність</option>
+            <option value="640">Зменшити до 640 px по ширині</option>
+            <option value="320">Зменшити до 320 px по ширині</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label for="imageInput">1. Завантажити локальне зображення:</label>
+          <input type="file" id="imageInput" accept="image/*" disabled />
+        </div>
+        <div class="control-group">
+          <label>2. Потокове відео з веб-камери:</label>
+          <div class="btn-row">
+            <button id="startCamBtn" disabled>Увімкнути камеру</button>
+            <button id="stopCamBtn" class="danger" disabled>Зупинити</button>
+          </div>
+        </div>
+        <div class="control-group">
+          <label for="intervalSelect">Інтервал інференсу камери (мс):</label>
+          <select id="intervalSelect">
+            <option value="0" selected>Максимальний FPS (requestAnimationFrame)</option>
+            <option value="100">100 мс (~10 FPS)</option>
+            <option value="250">250 мс (~4 FPS)</option>
+          </select>
+        </div>
+        <button id="redetectBtn" class="secondary" style="width: 100%;" disabled>
+          Повторити детекцію зображення
+        </button>
+        <div id="statusBox" class="status-box">
+          Статус: ініціалізація TensorFlow.js та завантаження моделі...
+        </div>
+      </aside>
+
+      <main class="panel">
+        <h2>Візуалізація детекції та телеметрія продуктивності</h2>
+        <div class="metrics">
+          <div class="metric-card">
+            <div class="title">Активний бекенд</div>
+            <div class="value" id="metricBackend">—</div>
+          </div>
+          <div class="metric-card">
+            <div class="title">Завантаження моделі</div>
+            <div class="value" id="metricLoadTime">— мс</div>
+          </div>
+          <div class="metric-card">
+            <div class="title">Час інференсу</div>
+            <div class="value" id="metricInference">— мс</div>
+          </div>
+          <div class="metric-card">
+            <div class="title">Швидкодія (FPS)</div>
+            <div class="value" id="metricFps">—</div>
+          </div>
+          <div class="metric-card">
+            <div class="title">Знайдено об'єктів</div>
+            <div class="value" id="metricCount">0</div>
+          </div>
+        </div>
+
+        <div class="stage-wrapper">
+          <p id="placeholderText" class="placeholder">
+            Оберіть локальний файл зображення або запустіть веб-камеру для розпізнавання об'єктів.
+          </p>
+          <div class="media-container" id="mediaContainer">
+            <img id="previewImg" alt="Вхідне зображення" />
+            <video id="webcamVideo" autoplay playsinline muted></video>
+            <canvas id="overlayCanvas"></canvas>
+          </div>
+        </div>
+
+        <h2>Таблиця розпізнаних об'єктів</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>№</th>
+              <th>Клас об'єкта (COCO)</th>
+              <th>Впевненість (Score)</th>
+              <th>Координати [x, y, w, h], px</th>
+              <th>Час інференсу, мс</th>
+            </tr>
+          </thead>
+          <tbody id="resultsTableBody">
+            <tr>
+              <td colspan="5" style="text-align: center; color: var(--muted);">
+                Результати детекції відсутні
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    // Група: КН-42 | Виконав: Зікій М.В. | Клієнтська логіка ініціалізації TensorFlow.js, завантаження моделі Coco-SSD, інференсу та рендерингу bounding boxes на Canvas
+
+    if (tf && tf.wasm && tf.wasm.setWasmPaths) {
+      tf.wasm.setWasmPaths('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.20.0/dist/');
+    }
+
+    const backendSelect = document.getElementById('backendSelect');
+    const baseModelSelect = document.getElementById('baseModelSelect');
+    const scoreSlider = document.getElementById('scoreSlider');
+    const scoreVal = document.getElementById('scoreVal');
+    const sampleSizeSelect = document.getElementById('sampleSizeSelect');
+    const imageInput = document.getElementById('imageInput');
+    const startCamBtn = document.getElementById('startCamBtn');
+    const stopCamBtn = document.getElementById('stopCamBtn');
+    const intervalSelect = document.getElementById('intervalSelect');
+    const redetectBtn = document.getElementById('redetectBtn');
+    const statusBox = document.getElementById('statusBox');
+
+    const metricBackend = document.getElementById('metricBackend');
+    const metricLoadTime = document.getElementById('metricLoadTime');
+    const metricInference = document.getElementById('metricInference');
+    const metricFps = document.getElementById('metricFps');
+    const metricCount = document.getElementById('metricCount');
+
+    const placeholderText = document.getElementById('placeholderText');
+    const previewImg = document.getElementById('previewImg');
+    const webcamVideo = document.getElementById('webcamVideo');
+    const overlayCanvas = document.getElementById('overlayCanvas');
+    const ctx = overlayCanvas.getContext('2d');
+    const resultsTableBody = document.getElementById('resultsTableBody');
+
+    const offscreenCanvas = document.createElement('canvas');
+    const offscreenCtx = offscreenCanvas.getContext('2d');
+
+    let model = null;
+    let webcamStream = null;
+    let isWebcamRunning = false;
+    let currentMode = null;
+
+    const PALETTE = ['#22c55e', '#38bdf8', '#f59e0b', '#ec4899', '#a855f7', '#14b8a6', '#f97316', '#eab308'];
+
+    function setStatus(text, state = '') {
+      statusBox.textContent = 'Статус: ' + text;
+      statusBox.className = 'status-box ' + state;
+      console.log('[Coco-SSD App]', text);
+    }
+
+    async function initModel() {
+      try {
+        imageInput.disabled = true;
+        startCamBtn.disabled = true;
+        redetectBtn.disabled = true;
+
+        const targetBackend = backendSelect.value;
+        const baseModel = baseModelSelect.value;
+
+        setStatus(`налаштування бекенду ${targetBackend.toUpperCase()} та завантаження ${baseModel}...`);
+        await tf.setBackend(targetBackend);
+        await tf.ready();
+
+        const activeBackend = tf.getBackend();
+        metricBackend.textContent = activeBackend.toUpperCase();
+        console.log('TF backend:', activeBackend);
+
+        const t0 = performance.now();
+        model = await cocoSsd.load({ base: baseModel });
+        const t1 = performance.now();
+
+        const loadDuration = (t1 - t0).toFixed(0);
+        metricLoadTime.textContent = `${loadDuration} мс`;
+        setStatus(`модель ${baseModel} завантажена (${activeBackend.toUpperCase()}, ${loadDuration} мс)`, 'ready');
+
+        imageInput.disabled = false;
+        startCamBtn.disabled = false;
+        if (currentMode === 'image') {
+          redetectBtn.disabled = false;
+          await runImageDetection();
+        }
+      } catch (err) {
+        console.error('Помилка ініціалізації:', err);
+        setStatus(`помилка завантаження моделі або бекенду (${err.message})`, 'error');
+      }
+    }
+
+    function prepareInputTensorSource(sourceEl, origW, origH) {
+      const targetWidth = parseInt(sampleSizeSelect.value, 10);
+      if (!targetWidth || origW <= targetWidth) {
+        return { inputEl: sourceEl, scaleX: 1, scaleY: 1 };
+      }
+      const ratio = targetWidth / origW;
+      const targetHeight = Math.round(origH * ratio);
+      offscreenCanvas.width = targetWidth;
+      offscreenCanvas.height = targetHeight;
+      offscreenCtx.drawImage(sourceEl, 0, 0, targetWidth, targetHeight);
+      return {
+        inputEl: offscreenCanvas,
+        scaleX: origW / targetWidth,
+        scaleY: origH / targetHeight
+      };
+    }
+
+    function renderDetections(predictions, inferenceMs, scaleX = 1, scaleY = 1) {
+      ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+      const lineWidth = Math.max(2, Math.round(overlayCanvas.width / 320));
+      const fontSize = Math.max(13, Math.round(overlayCanvas.width / 48));
+      ctx.font = `600 ${fontSize}px system-ui, sans-serif`;
+
+      predictions.forEach((pred, idx) => {
+        const [rawX, rawY, rawW, rawH] = pred.bbox;
+        const x = rawX * scaleX;
+        const y = rawY * scaleY;
+        const w = rawW * scaleX;
+        const h = rawH * scaleY;
+
+        const color = PALETTE[idx % PALETTE.length];
+        const scorePct = (pred.score * 100).toFixed(1);
+        const label = `${pred.class} ${scorePct}%`;
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.strokeRect(x, y, w, h);
+
+        const pad = 6;
+        const textMetrics = ctx.measureText(label);
+        const boxHeight = fontSize + pad * 2;
+        const labelY = y - boxHeight >= 0 ? y - boxHeight : y;
+
+        ctx.fillStyle = color;
+        ctx.fillRect(x, labelY, textMetrics.width + pad * 2, boxHeight);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText(label, x + pad, labelY + fontSize + pad / 2 - 2);
+      });
+
+      const fps = inferenceMs > 0 ? (1000 / inferenceMs).toFixed(1) : '—';
+      metricInference.textContent = `${inferenceMs.toFixed(2)} мс`;
+      metricFps.textContent = `${fps}`;
+      metricCount.textContent = `${predictions.length}`;
+
+      if (predictions.length === 0) {
+        resultsTableBody.innerHTML = `
+          <tr>
+            <td colspan="5" style="text-align: center; color: var(--muted);">
+              Об'єктів із впевненістю ≥ ${scoreSlider.value}% не виявлено (час інференсу: ${inferenceMs.toFixed(2)} мс)
+            </td>
+          </tr>`;
+        return;
+      }
+
+      resultsTableBody.innerHTML = predictions.map((p, index) => {
+        const pct = (p.score * 100).toFixed(1);
+        const bboxFormatted = p.bbox.map((v, i) => Math.round(v * (i % 2 === 0 ? scaleX : scaleY))).join(', ');
+        return `
+          <tr>
+            <td>${index + 1}</td>
+            <td><strong>${p.class}</strong></td>
+            <td>
+              <span class="score-bar"><span class="score-fill" style="width: ${pct}%;"></span></span>
+              ${pct}%
+            </td>
+            <td>[${bboxFormatted}]</td>
+            <td>${inferenceMs.toFixed(2)}</td>
+          </tr>`;
+      }).join('');
+    }
+
+    async function runImageDetection() {
+      if (!model || !previewImg.src) return;
+
+      const origW = previewImg.naturalWidth;
+      const origH = previewImg.naturalHeight;
+      overlayCanvas.width = origW;
+      overlayCanvas.height = origH;
+
+      const minScore = parseInt(scoreSlider.value, 10) / 100;
+      const { inputEl, scaleX, scaleY } = prepareInputTensorSource(previewImg, origW, origH);
+
+      const t0 = performance.now();
+      const predictions = await model.detect(inputEl, 20, minScore);
+      const t1 = performance.now();
+
+      const inferenceMs = t1 - t0;
+      console.log(`Image inference (${tf.getBackend()}): ${inferenceMs.toFixed(2)} ms, objects: ${predictions.length}`);
+      renderDetections(predictions, inferenceMs, scaleX, scaleY);
+    }
+
+    async function startWebcam() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setStatus('браузер не підтримує MediaDevices API або сторінку відкрито без Secure Context', 'error');
+        return;
+      }
+      try {
+        webcamStream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        webcamVideo.srcObject = webcamStream;
+        await webcamVideo.play();
+
+        currentMode = 'webcam';
+        isWebcamRunning = true;
+        placeholderText.style.display = 'none';
+        previewImg.style.display = 'none';
+        webcamVideo.style.display = 'block';
+
+        startCamBtn.disabled = true;
+        stopCamBtn.disabled = false;
+        redetectBtn.disabled = true;
+        setStatus('потокове розпізнавання з веб-камери активне', 'ready');
+
+        detectWebcamLoop();
+      } catch (err) {
+        console.error('Помилка доступу до камери:', err);
+        setStatus(`помилка доступу до веб-камери: ${err.message}`, 'error');
+      }
+    }
+
+    function stopWebcam() {
+      isWebcamRunning = false;
+      if (webcamStream) {
+        webcamStream.getTracks().forEach(track => track.stop());
+        webcamStream = null;
+      }
+      webcamVideo.srcObject = null;
+      startCamBtn.disabled = false;
+      stopCamBtn.disabled = true;
+      setStatus('веб-камеру зупинено', 'ready');
+    }
+
+    async function detectWebcamLoop() {
+      if (!isWebcamRunning || !model) return;
+
+      if (webcamVideo.readyState === 4) {
+        const origW = webcamVideo.videoWidth;
+        const origH = webcamVideo.videoHeight;
+        if (overlayCanvas.width !== origW || overlayCanvas.height !== origH) {
+          overlayCanvas.width = origW;
+          overlayCanvas.height = origH;
+        }
+
+        const minScore = parseInt(scoreSlider.value, 10) / 100;
+        const { inputEl, scaleX, scaleY } = prepareInputTensorSource(webcamVideo, origW, origH);
+
+        const t0 = performance.now();
+        const predictions = await model.detect(inputEl, 20, minScore);
+        const t1 = performance.now();
+
+        renderDetections(predictions, t1 - t0, scaleX, scaleY);
+      }
+
+      const delayMs = parseInt(intervalSelect.value, 10);
+      if (delayMs > 0) {
+        setTimeout(() => requestAnimationFrame(detectWebcamLoop), delayMs);
+      } else {
+        requestAnimationFrame(detectWebcamLoop);
+      }
+    }
+
+    imageInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      if (isWebcamRunning) stopWebcam();
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        previewImg.onload = async () => {
+          currentMode = 'image';
+          placeholderText.style.display = 'none';
+          webcamVideo.style.display = 'none';
+          previewImg.style.display = 'block';
+          redetectBtn.disabled = false;
+          await runImageDetection();
+        };
+        previewImg.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    scoreSlider.addEventListener('input', () => {
+      scoreVal.textContent = `${scoreSlider.value}%`;
+      if (currentMode === 'image') runImageDetection();
+    });
+
+    sampleSizeSelect.addEventListener('change', () => {
+      if (currentMode === 'image') runImageDetection();
+    });
+
+    backendSelect.addEventListener('change', initModel);
+    baseModelSelect.addEventListener('change', initModel);
+    redetectBtn.addEventListener('click', runImageDetection);
+    startCamBtn.addEventListener('click', startWebcam);
+    stopCamBtn.addEventListener('click', stopWebcam);
+
+    window.addEventListener('DOMContentLoaded', initModel);
+  </script>
+</body>
+</html>
